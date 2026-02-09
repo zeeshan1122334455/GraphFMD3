@@ -1,5 +1,5 @@
 # Leaderboard
 | Rank | Team | Model | Score | Date (UTC) | Notes |
 |---:|---|---|---:|---|---|
-| 1 | team_gemini | `StandardModel` | 0.71205090 | 2026-02-09T15:15:20Z | Latest Submission |
+| 1 | team_gemini | `StandardModel` | 0.71205090 | 2026-02-09T15:16:59Z | Latest Submission |
 | 2 | Unknown | `StandardModel` | 0.71205090 | 2026-02-09T14:52:57Z | PR Submission |
