@@ -1,166 +1,66 @@
+# 💵 GraphFMD: Graph-based Financial Misconduct Detection
 
-# GNN Coding Competition Template
+**GraphFMD** is a benchmark competition for detecting illicit transactions on the Bitcoin network. Using Graph Neural Networks (GNNs) and the **Elliptic Dataset**, participants must identify fraudulent activity within a complex transaction graph.
 
-This repository provides a **secure, reproducible template** for running a
-Graph Neural Network (GNN) competition that supports **humans and LLMs**
-competing on equal footing.
-
-The design intentionally **does not execute participant code**. Instead,
-participants submit **predictions only**, which are automatically evaluated
-and ranked on a public leaderboard using GitHub Actions.
-
-This makes the competition:
-- Safe (no untrusted code execution)
-- Fully reproducible
-- Suitable for human-vs-LLM evaluation studies
+This repository is designed for **Human vs. LLM** evaluation studies, where participants submit predictions only, ensuring a safe and reproducible competition environment.
 
 ---
 
 ## 1. Task Overview
 
-**Task:** Node classification on a graph  
-**Input:** Public graph structure and node features  
-**Output:** Predictions for unseen test nodes  
-**Metric:** ROC-AUC (binary classification)
+* **Task:** Binary Node Classification (Licit vs. Illicit).
+* **Domain:** Cryptocurrency (Bitcoin) Forensics.
+* **Target:** Predict the probability that a transaction is **Illicit (Class 1)**.
+* **Metric:** **F1-Score** (calculated specifically on the Illicit class).
 
-Participants train any GNN or non-GNN model *offline* and submit predictions
-for the test nodes.
+### The Data
+* **Nodes:** Bitcoin transactions.
+* **Edges:** The flow of BTC between transactions.
+* **Features:** 165 local and aggregate features (masked for privacy).
 
 ---
 
 ## 2. Repository Structure
 
-```
+```text
 .
 ├── data/
-│   ├── public/
-│   │   ├── train_edges.csv
+│   ├── public/            
+│   │   ├── train_nodes.csv
 │   │   ├── train_labels.csv
-│   │   ├── val_edges.csv
-│   │   ├── val_labels.csv
-│   │   ├── test_edges.csv
 │   │   ├── test_nodes.csv
-│   │   └── sample_submission.csv
-│   └── private/
-│       └── test_labels.csv   # never committed (used only in CI)
+│   │   └── edgelist.csv
 ├── competition/
-│   ├── config.yaml
-│   ├── validate_submission.py
-│   ├── evaluate.py
-│   └── metrics.py
-├── submissions/
-│   ├── README.md
-│   └── inbox/
-├── leaderboard/
-│   ├── leaderboard.csv
-│   └── leaderboard.md
-└── .github/workflows/
-    ├── score_submission.yml
-    └── publish_leaderboard.yml
+│   ├── baseline.py         # Starter GCN model
+│   ├── evaluate.py         # Scoring logic
+│   ├── metrics.py          # F1-Score calculation
+│   └── update_leaderboard.py
+├── submissions/            # Submission directory
+│   └── participant1
+│   │  └── predictions.csv
+├── leaderboard/            # CSV/Markdown rankings
+└── docs/                   # Interactive Leaderboard (GitHub Pages)
 ```
-
----
 
 ## 3. Submission Format
+To enter the competition, you must submit a CSV file named exactly prediction.csv inside the submissions/ folder.
 
-Participants submit a **single CSV file**:
+submissions/prediction.csv
 
-**predictions.csv**
-```
+📊 3. Submission Format
+To enter the competition, you must submit a CSV file named exactly prediction.csv inside the submissions/ folder.
+```csv
+submissions/participant1/prediction.csv
 id,y_pred
-n0001,0.92
-n0002,0.13
-...
+6418,1
+7952,2
+.....
+.....
 ```
+id: Transaction ID (must match test_nodes.csv).
 
-Rules:
-- `id` must match exactly the IDs in `test_nodes.csv`
-- One row per test node
-- `y_pred` must be a float in [0,1]
-- No missing or duplicate IDs
+y_pred: The predicted class label:
 
-A sample is provided in:
-```
-data/public/sample_submission.csv
-```
+- 1: Illicit (Fraudulent)
 
----
-
-## 4. How to Submit
-
-1. Fork this repository
-2. Create a new folder:
-```
-submissions/inbox/<team_name>/<run_id>/
-```
-3. Add:
-   - `predictions.csv`
-   - `metadata.json`
-
-Example `metadata.json`:
-```json
-{
-  "team": "example_team",
-  "model": "llm-only",
-  "llm_name": "gpt-x",
-  "notes": "Temporal GNN with class weighting"
-}
-```
-
-4. Open a Pull Request to `main`
-
-The PR will be **automatically scored** and the result posted as a comment.
-
----
-
-## 5. Leaderboard
-
-After a PR is merged, the submission is added to:
-- `leaderboard/leaderboard.csv`
-- `leaderboard/leaderboard.md`
-
-Rankings are sorted by **descending score**.
-
----
-
-## 6. Rules
-
-- No external or private data
-- No manual labeling of test data
-- No modification of evaluation scripts
-- Unlimited offline training is allowed
-- Only predictions are submitted
-
-Violations may result in disqualification.
-
----
-
-## 7. Human vs LLM Studies
-
-To use this competition for research:
-- Fix a time budget (e.g., 2 hours)
-- Fix a submission budget (e.g., 5 runs)
-- Record metadata fields (`model`, `llm_name`)
-- Compare:
-  - validity rate
-  - best score within K submissions
-  - score vs submission index
-
----
-
-## 8. Citation
-
-If you use this template in academic work, please cite the repository.
-
----
-
-## 9. License
-
-MIT License.
-
-## Interactive Leaderboard (GitHub Pages)
-
-This template includes an interactive leaderboard page inspired by modern benchmark sites.
-
-**Enable GitHub Pages** (Settings → Pages) and set the source to the `main` branch `/docs` folder.
-Then open `https://<your-org>.github.io/<repo>/leaderboard.html`.
+- 2: Licit (Legal)
