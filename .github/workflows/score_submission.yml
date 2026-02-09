@@ -1,0 +1,151 @@
+name: Score Submission
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "submissions/**"  
+  pull_request:
+    branches: [ main ]
+    paths:
+      - "submissions/**" 
+  workflow_dispatch:
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install dependencies
+        run: |
+          pip install pandas scikit-learn
+          # Remove this line if render_leaderboard.py deps aren't needed here
+          # pip install -r requirements.txt  # ONLY include if needed for scoring
+
+      - name: Validate and Score
+        id: scoring
+        env:
+          HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
+        run: |
+          mkdir -p data/private
+          
+          # Extract the file ID from the Google Drive URL
+          # Your ID is 1JNVZ1L0k9-tusgrPXjIO8CLfEmVyKIzj
+          FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
+          
+          # If the secret was just the ID and not the full link, FILE_ID might be empty, so:
+          if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
+
+          echo "Downloading hidden labels from Google Drive..."
+          # Using wget to download via the export link for CSVs
+          wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
+
+          # DEBUG: Check if the file actually has content
+          if [ ! -s data/private/hidden_labels.csv ]; then
+            echo "::error::The download failed or the file is empty! Check Google Drive permissions."
+            exit 1
+          fi
+
+          # Find the submission file
+          SUB_FILE=$(find submissions/ -name "predictions.csv" | head -n 1)
+          if [ -z "$SUB_FILE" ]; then
+            echo "::error::Could not find predictions.csv in submissions/"
+            exit 1
+          fi
+          
+          # Extract Team Name
+          TEAM_NAME=$(basename $(dirname "$SUB_FILE"))
+          if [ "$TEAM_NAME" == "submissions" ]; then TEAM_NAME="Unknown"; fi
+
+          echo "Processing submission for team: $TEAM_NAME"
+          
+          # Run validation and evaluation
+          python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
+          
+          SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
+          SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+')
+          
+          if [ -z "$SCORE" ]; then
+            echo "::error::Score extraction failed. Output was: $SCORE_OUT"
+            exit 1
+          fi
+          
+          # Output variables for next steps
+          echo "score=$SCORE" >> $GITHUB_OUTPUT
+          echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
+          echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+
+      - name: Update Leaderboard CSV
+        run: |
+          # Ensure CSV exists with headers
+          if [ ! -f leaderboard/leaderboard.csv ] || [ $(wc -l < leaderboard/leaderboard.csv) -eq 0 ]; then
+            echo "team,model,score,timestamp_utc,notes" > leaderboard/leaderboard.csv
+          fi
+          
+          # Check if headers exist
+          # Ensure correct header order
+          EXPECTED_HEADER="team,model,score,timestamp_utc,notes"
+          CURRENT_HEADER=$(head -n1 leaderboard/leaderboard.csv)
+
+          if [ "$CURRENT_HEADER" != "$EXPECTED_HEADER" ]; then
+            echo "$EXPECTED_HEADER" > leaderboard/leaderboard.tmp
+            tail -n+2 leaderboard/leaderboard.csv >> leaderboard/leaderboard.tmp
+            mv leaderboard/leaderboard.tmp leaderboard/leaderboard.csv
+          fi
+
+         
+          # Remove any previous entry for this team (keep latest only)
+          grep -v "^${{ steps.scoring.outputs.team }}," leaderboard/leaderboard.csv > leaderboard/leaderboard.tmp
+          mv leaderboard/leaderboard.tmp leaderboard/leaderboard.csv
+
+
+          # Append new entry - NOTE: $TEAM_NAME is "trial1" from path
+          echo "${{ steps.scoring.outputs.team }},StandardModel,${{ steps.scoring.outputs.score }},${{ steps.scoring.outputs.timestamp }},PR Submission" >> leaderboard/leaderboard.csv
+          
+          # Sort by score (3rd column)
+          (head -n1 leaderboard/leaderboard.csv && tail -n+2 leaderboard/leaderboard.csv | sort -t, -k3 -rn) > leaderboard/leaderboard_sorted.csv
+          mv leaderboard/leaderboard_sorted.csv leaderboard/leaderboard.csv
+          
+          # Debug: Show what we wrote
+          echo "=== CSV Headers ==="
+          head -n1 leaderboard/leaderboard.csv
+          echo "=== Last entry ==="
+          tail -n1 leaderboard/leaderboard.csv
+      - name: Render Leaderboard Markdown and HTML
+        run: |
+          # Install any dependencies needed for render_leaderboard.py
+          if [ -f requirements.txt ]; then
+            pip install -r requirements.txt
+          fi
+          python competition/render_leaderboard.py
+
+      - name: Commit and Push
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          
+          # Add all leaderboard files
+          git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/leaderboard.html
+          
+          if git diff --staged --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          
+          git commit -m "Update leaderboard with score for ${{ steps.scoring.outputs.team }}"
+          git pull origin main --rebase
+          git push origin main
