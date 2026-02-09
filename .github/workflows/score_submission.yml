@@ -103,13 +103,22 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           
+          # Stage the files
           git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
           
-          # Only commit if things actually changed
+          # Only proceed if there are changes
           if git diff --staged --quiet; then
             echo "No changes to leaderboard."
-          else
-            git commit -m "Update leaderboard for ${{ steps.scoring.outputs.team }} (Score: ${{ steps.scoring.outputs.score }})"
-            git pull origin main --rebase
-            git push origin main
+            exit 0
           fi
+
+          git commit -m "Update leaderboard for ${{ steps.scoring.outputs.team }} (Score: ${{ steps.scoring.outputs.team }})"
+          
+          # Robust Push: 
+          # 1. Fetch latest from origin
+          # 2. Rebase using 'ours' strategy for the leaderboard files 
+          # (meaning we keep the score we just calculated)
+          git fetch origin main
+          git pull origin main --rebase -X ours
+          
+          git push origin main
