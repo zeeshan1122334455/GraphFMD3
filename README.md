@@ -39,7 +39,7 @@ This repository is designed for **Human vs. LLM** evaluation studies, where part
 │   └── participant1
 │   │  └── predictions.csv
 ├── leaderboard/            # CSV/Markdown rankings
-└── docs/                   # Interactive Leaderboard (GitHub Pages)
+└── docs/                   # Interactive Leaderboard
 ```
 
 ## 3. Submission Format
