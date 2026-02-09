@@ -1,4 +1,98 @@
+# name: Score Submission
+# on:
+#   push:
+#     branches: [ main ]
+#     paths:
+#       - "submissions/**"  
+#   pull_request:
+#     branches: [ main ]
+#     paths:
+#       - "submissions/**" 
+#   workflow_dispatch:
+
+# jobs:
+#   evaluate:
+#     runs-on: ubuntu-latest
+#     permissions:
+#       contents: write
+#       pull-requests: write
+
+#     steps:
+#       - name: Checkout code
+#         uses: actions/checkout@v4
+#         with:
+#           fetch-depth: 0
+#           persist-credentials: true
+#           ref: main
+
+#       - name: Set up Python
+#         uses: actions/setup-python@v5
+#         with:
+#           python-version: "3.10"
+
+#       - name: Install dependencies
+#         run: |
+#           pip install pandas scikit-learn
+#           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+#       - name: Validate and Score
+#         id: scoring
+#         env:
+#           HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
+#         run: |
+#           mkdir -p data/private
+#           FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
+#           if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
+#           wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
+
+#           # CHANGE: Identify the team by looking at the files in this specific commit
+#           # This finds the directory of the predictions.csv that was just added/modified
+#           SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "predictions.csv" | head -n 1)
+          
+#           if [ -z "$SUB_FILE" ]; then
+#             # Fallback for manual runs
+#             SUB_FILE=$(find submissions -name "predictions.csv" | head -n 1)
+#           fi
+
+#           TEAM_NAME=$(basename $(dirname "$SUB_FILE"))
+#           if [ "$TEAM_NAME" = "submissions" ] || [ -z "$TEAM_NAME" ]; then
+#              TEAM_NAME="User_$(git rev-parse --short HEAD)"
+#           fi
+
+#           echo "Processing submission for team: $TEAM_NAME"
+          
+#           python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
+#           SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
+#           SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+')
+
+#           echo "score=$SCORE" >> $GITHUB_OUTPUT
+#           echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
+#           echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+
+#       - name: Render Leaderboard Markdown and HTML
+#         run: |
+#           python competition/render_leaderboard.py
+
+#       # - name: Commit and Push
+#       #   run: |
+#       #     git config user.name "github-actions"
+#       #     git config user.email "github-actions@users.noreply.github.com"
+          
+#       #     # Add all modified files
+#       #     git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
+          
+#       #     # Commit the changes - use || true so it doesn't crash if no changes
+#       #     git commit -m "Update leaderboard for ${{ steps.scoring.outputs.team }} (Score: ${{ steps.scoring.outputs.score }})" || echo "No changes to commit"
+          
+#       #     # Pull latest from origin to avoid conflicts
+#       #     git pull origin main --rebase -X ours
+          
+#       #     # Push the final state
+#       #     git push origin main
+      
+
 name: Score Submission
+
 on:
   push:
     branches: [ main ]
@@ -45,12 +139,8 @@ jobs:
           if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
           wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
 
-          # CHANGE: Identify the team by looking at the files in this specific commit
-          # This finds the directory of the predictions.csv that was just added/modified
           SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "predictions.csv" | head -n 1)
-          
           if [ -z "$SUB_FILE" ]; then
-            # Fallback for manual runs
             SUB_FILE=$(find submissions -name "predictions.csv" | head -n 1)
           fi
 
@@ -60,7 +150,7 @@ jobs:
           fi
 
           echo "Processing submission for team: $TEAM_NAME"
-          
+
           python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
           SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
           SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+')
@@ -69,49 +159,28 @@ jobs:
           echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
           echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
 
+      # 🔥 MISSING STEP – FIXED
+      - name: Update leaderboard CSV
+        run: |
+          python competition/update_leaderboard.py \
+            "${{ steps.scoring.outputs.team }}" \
+            "Submission PR #${{ github.event.pull_request.number || github.sha }}" \
+            "${{ steps.scoring.outputs.score }}"
+
       - name: Render Leaderboard Markdown and HTML
         run: |
           python competition/render_leaderboard.py
 
-      # - name: Commit and Push
-      #   run: |
-      #     git config user.name "github-actions"
-      #     git config user.email "github-actions@users.noreply.github.com"
-          
-      #     # Add all modified files
-      #     git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
-          
-      #     # Commit the changes - use || true so it doesn't crash if no changes
-      #     git commit -m "Update leaderboard for ${{ steps.scoring.outputs.team }} (Score: ${{ steps.scoring.outputs.score }})" || echo "No changes to commit"
-          
-      #     # Pull latest from origin to avoid conflicts
-      #     git pull origin main --rebase -X ours
-          
-      #     # Push the final state
-      #     git push origin main
       - name: Commit and Push
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-          
+
           git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
-          
-          # Only commit if there are changes
+
           if ! git diff --staged --quiet; then
             git commit -m "Update leaderboard for ${{ steps.scoring.outputs.team }}"
-            
-            # Use a retry loop for the push to handle "ref lock" issues
-            for i in {1..5}; do
-              git fetch origin main
-              git rebase origin/main -X ours
-              if git push origin main; then
-                echo "Push successful"
-                break
-              else
-                echo "Push failed, retrying in 5s..."
-                sleep 5
-              fi
-            done
+            git push origin main
           else
             echo "No changes to commit"
           fi
