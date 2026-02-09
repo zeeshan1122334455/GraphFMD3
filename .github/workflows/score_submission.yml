@@ -180,6 +180,9 @@ jobs:
 
           if ! git diff --staged --quiet; then
             git commit -m "Update leaderboard for ${{ steps.scoring.outputs.team }}"
+
+            # Pull latest changes, then push
+            git pull origin main --rebase
             git push origin main
           else
             echo "No changes to commit"
