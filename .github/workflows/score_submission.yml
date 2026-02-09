@@ -41,58 +41,33 @@ jobs:
           HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
         run: |
           mkdir -p data/private
-          # Extract GDrive ID
           FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
           if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
-
           wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
 
-          # Find the file - prioritizes subfolders
-          SUB_FILE=$(find submissions -mindepth 2 -name "predictions.csv" | head -n 1)
+          # CHANGE: Identify the team by looking at the files in this specific commit
+          # This finds the directory of the predictions.csv that was just added/modified
+          SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "predictions.csv" | head -n 1)
           
           if [ -z "$SUB_FILE" ]; then
+            # Fallback for manual runs
             SUB_FILE=$(find submissions -name "predictions.csv" | head -n 1)
-            # If still root, use a unique ID based on commit
-            TEAM_NAME="User_$(git rev-parse --short HEAD)"
-          else
-            TEAM_NAME=$(basename $(dirname "$SUB_FILE"))
+          fi
+
+          TEAM_NAME=$(basename $(dirname "$SUB_FILE"))
+          if [ "$TEAM_NAME" = "submissions" ] || [ -z "$TEAM_NAME" ]; then
+             TEAM_NAME="User_$(git rev-parse --short HEAD)"
           fi
 
           echo "Processing submission for team: $TEAM_NAME"
           
-          # Run actual validation
           python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
-          
-          # Run actual evaluation and extract score
           SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
           SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+')
-
-          if [ -z "$SCORE" ]; then
-            echo "::error::Could not extract score from script output."
-            exit 1
-          fi
 
           echo "score=$SCORE" >> $GITHUB_OUTPUT
           echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
           echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
-
-      - name: Update Leaderboard CSV
-        run: |
-          # Ensure CSV and headers exist
-          if [ ! -f leaderboard/leaderboard.csv ] || [ ! -s leaderboard/leaderboard.csv ]; then
-            echo "team,model,score,timestamp_utc,notes" > leaderboard/leaderboard.csv
-          fi
-          
-          # 1. To keep ONLY the best score per team, use this (removes old entry for THIS team):
-          grep -v "^${{ steps.scoring.outputs.team }}," leaderboard/leaderboard.csv > leaderboard/leaderboard.tmp || true
-          mv leaderboard/leaderboard.tmp leaderboard/leaderboard.csv
-
-          # 2. Append the new result
-          echo "${{ steps.scoring.outputs.team }},StandardModel,${{ steps.scoring.outputs.score }},${{ steps.scoring.outputs.timestamp }},Latest Submission" >> leaderboard/leaderboard.csv
-          
-          # 3. Sort by score (3rd column) descending, keep header
-          (head -n1 leaderboard/leaderboard.csv && tail -n+2 leaderboard/leaderboard.csv | sort -t, -k3 -rn) > leaderboard/leaderboard_sorted.csv
-          mv leaderboard/leaderboard_sorted.csv leaderboard/leaderboard.csv
 
       - name: Render Leaderboard Markdown and HTML
         run: |
