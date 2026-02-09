@@ -260,9 +260,10 @@ jobs:
 
       - name: Update leaderboard CSV
         run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
           python competition/update_leaderboard.py \
             "${{ steps.scoring.outputs.team }}" \
-            "Submission PR #${{ github.event.pull_request.number || github.sha }}" \
+            "v-$SHORT_SHA" \
             "${{ steps.scoring.outputs.score }}"
 
       - name: Render Leaderboard Markdown and HTML
