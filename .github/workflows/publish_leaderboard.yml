@@ -8,7 +8,6 @@ on:
 
 jobs:
   render:
-    # Skip if commit is from github-actions to prevent loops
     runs-on: ubuntu-latest
     
     steps:

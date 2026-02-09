@@ -138,14 +138,8 @@ jobs:
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           
-          # Add all leaderboard files
-          git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/leaderboard.html
+          # Add the new index.html file
+          git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
           
-          if git diff --staged --quiet; then
-            echo "No changes to commit."
-            exit 0
-          fi
-          
-          git commit -m "Update leaderboard with score for ${{ steps.scoring.outputs.team }}"
-          git pull origin main --rebase
+          git commit -m "Update leaderboard for ${{ steps.scoring.outputs.team }}"
           git push origin main
