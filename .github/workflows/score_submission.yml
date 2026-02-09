@@ -218,7 +218,7 @@ jobs:
         run: |
           git fetch origin pull/${{ github.event.pull_request.number }}/head:pr-branch
           git checkout pr-branch -- submissions/
-          echo "✅ Files fetched"
+          echo "Files loaded for scoring"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -251,6 +251,15 @@ jobs:
           echo "score=$SCORE" >> $GITHUB_OUTPUT
           echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
 
+      - name: CLEANUP SUBMISSION FILES
+        run: |
+          # CRITICAL: Delete the competitor's file before we add/commit
+          rm -rf submissions/
+          # Restore the empty folder or keep it deleted to ensure main stays clean
+          mkdir -p submissions/
+          touch submissions/.gitkeep
+          echo "✅ Competitor files removed from local runner"
+
       - name: Update Leaderboard
         run: |
           SHORT_SHA=$(echo "${{ github.event.pull_request.head.sha }}" | cut -c1-7)
@@ -264,14 +273,18 @@ jobs:
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
+          
+          # Explicitly add ONLY the leaderboard files
           git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
+          
           if ! git diff --staged --quiet; then
-            git commit -m "Score update for ${{ steps.scoring.outputs.team }}"
+            git commit -m "Score for ${{ steps.scoring.outputs.team }}"
             git push origin main
           fi
 
       - name: Close PR
         if: always()
+        continue-on-error: true 
         run: |
           gh pr close ${{ github.event.pull_request.number }} \
             --comment "✅ Score: ${{ steps.scoring.outputs.score }}. PR closed to protect privacy."
