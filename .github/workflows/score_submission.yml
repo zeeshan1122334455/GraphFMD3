@@ -190,6 +190,108 @@
 #           fi
 
 
+# name: Score Submission
+
+# on:
+#   pull_request_target:
+#     branches:
+#       - main
+#     paths:
+#       - "submissions/**"
+#   workflow_dispatch:
+
+# jobs:
+#   evaluate:
+#     runs-on: ubuntu-latest
+#     permissions:
+#       contents: write
+#       pull-requests: write
+
+#     steps:
+#       - name: Checkout Main Branch
+#         uses: actions/checkout@v4
+#         with:
+#           ref: main
+#           persist-credentials: true
+
+#       - name: Fetch Submission from PR
+#         run: |
+#           git fetch origin pull/${{ github.event.pull_request.number }}/head:pr-branch
+#           git checkout pr-branch -- submissions/
+#           echo "Files loaded for scoring"
+
+#       - name: Set up Python
+#         uses: actions/setup-python@v5
+#         with:
+#           python-version: "3.10"
+
+#       - name: Install dependencies
+#         run: |
+#           pip install pandas scikit-learn
+#           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+#       - name: Validate and Score
+#         id: scoring
+#         env:
+#           HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
+#         run: |
+#           mkdir -p data/private
+#           FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
+#           if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
+#           wget -q --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
+
+#           SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
+#           if [ -z "$SUB_FILE" ]; then exit 1; fi
+
+#           TEAM_NAME="${{ github.actor }}"
+#           python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
+#           SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
+#           SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+' || echo "0.0")
+
+#           echo "score=$SCORE" >> $GITHUB_OUTPUT
+#           echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
+
+#       - name: CLEANUP SUBMISSION FILES
+#         run: |
+#           # CRITICAL: Delete the competitor's file before we add/commit
+#           rm -rf submissions/
+#           # Restore the empty folder or keep it deleted to ensure main stays clean
+#           mkdir -p submissions/
+#           touch submissions/.gitkeep
+#           echo "✅ Competitor files removed from local runner"
+
+#       - name: Update Leaderboard
+#         run: |
+#           SHORT_SHA=$(echo "${{ github.event.pull_request.head.sha }}" | cut -c1-7)
+#           python competition/update_leaderboard.py \
+#             "${{ steps.scoring.outputs.team }}" \
+#             "v-$SHORT_SHA" \
+#             "${{ steps.scoring.outputs.score }}"
+#           python competition/render_leaderboard.py
+
+#       - name: Commit and Push
+#         run: |
+#           git config user.name "github-actions"
+#           git config user.email "github-actions@users.noreply.github.com"
+          
+#           # Explicitly add ONLY the leaderboard files
+#           git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
+          
+#           if ! git diff --staged --quiet; then
+#             git commit -m "Score for ${{ steps.scoring.outputs.team }}"
+#             git push origin main
+#           fi
+
+#       - name: Close PR
+#         if: always()
+#         continue-on-error: true 
+#         run: |
+#           gh pr close ${{ github.event.pull_request.number }} \
+#             --comment "✅ Score: ${{ steps.scoring.outputs.score }}. PR closed to protect privacy."
+#         env:
+#           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+
 name: Score Submission
 
 on:
@@ -218,7 +320,7 @@ jobs:
         run: |
           git fetch origin pull/${{ github.event.pull_request.number }}/head:pr-branch
           git checkout pr-branch -- submissions/
-          echo "Files loaded for scoring"
+          echo "✅ Files loaded for scoring"
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -251,15 +353,6 @@ jobs:
           echo "score=$SCORE" >> $GITHUB_OUTPUT
           echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
 
-      - name: CLEANUP SUBMISSION FILES
-        run: |
-          # CRITICAL: Delete the competitor's file before we add/commit
-          rm -rf submissions/
-          # Restore the empty folder or keep it deleted to ensure main stays clean
-          mkdir -p submissions/
-          touch submissions/.gitkeep
-          echo "✅ Competitor files removed from local runner"
-
       - name: Update Leaderboard
         run: |
           SHORT_SHA=$(echo "${{ github.event.pull_request.head.sha }}" | cut -c1-7)
@@ -269,24 +362,37 @@ jobs:
             "${{ steps.scoring.outputs.score }}"
           python competition/render_leaderboard.py
 
-      - name: Commit and Push
+      - name: Commit and Push (Strict Secrecy)
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
           
-          # Explicitly add ONLY the leaderboard files
+          # 1. REMOVE EVERYTHING in submissions from the Git index
+          # This ensures that even if files exist on disk, Git won't push them
+          git rm -rf submissions/ --ignore-unmatch
+          
+          # 2. Re-create empty folder to keep the repo structure
+          mkdir -p submissions/
+          touch submissions/.gitkeep
+          git add submissions/.gitkeep
+          
+          # 3. Add ONLY the specific leaderboard files
           git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
           
+          # 4. Final safety check: if a CSV is still staged, unstage it
+          git reset HEAD submissions/*.csv || true
+
           if ! git diff --staged --quiet; then
-            git commit -m "Score for ${{ steps.scoring.outputs.team }}"
+            git commit -m "Leaderboard update for ${{ steps.scoring.outputs.team }}"
             git push origin main
+          else
+            echo "No changes to leaderboard."
           fi
 
       - name: Close PR
         if: always()
-        continue-on-error: true 
         run: |
           gh pr close ${{ github.event.pull_request.number }} \
-            --comment "✅ Score: ${{ steps.scoring.outputs.score }}. PR closed to protect privacy."
+            --comment "✅ Score: ${{ steps.scoring.outputs.score }}. PR closed. Submission files were used for scoring but NOT added to the repository."
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
