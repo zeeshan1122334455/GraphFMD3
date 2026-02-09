@@ -65,34 +65,82 @@ jobs:
       #     echo "score=$SCORE" >> $GITHUB_OUTPUT
       #     echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
       #     echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+      # - name: Validate and Score
+      #   id: scoring
+      #   env:
+      #     HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
+      #   run: |
+      #     mkdir -p data/private
+      #     # Handle Google Drive URL extraction
+      #     FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
+      #     if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
+      #     wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
+
+      #     # ROBUST FILE DISCOVERY:
+      #     # 1. Try to find the CSV that actually changed in this commit
+      #     SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "submissions/" | grep ".csv" | head -n 1)
+          
+      #     # 2. Fallback: Search the submissions folder for any CSV if the diff fails
+      #     if [ -z "$SUB_FILE" ] || [ ! -f "$SUB_FILE" ]; then
+      #       SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
+      #     fi
+
+      #     # 3. Final safety check
+      #     if [ -z "$SUB_FILE" ]; then
+      #       echo "❌ Error: No submission CSV found in submissions/ folder"
+      #       exit 1
+      #     fi
+
+      #     # TEAM NAME DISCOVERY:
+      #     # Use folder name if it exists, otherwise use GitHub username
+      #     PARENT_DIR=$(basename $(dirname "$SUB_FILE"))
+      #     if [ "$PARENT_DIR" = "submissions" ] || [ -z "$PARENT_DIR" ] || [ "$PARENT_DIR" = "." ]; then
+      #        TEAM_NAME="${{ github.actor }}"
+      #     else
+      #        TEAM_NAME="$PARENT_DIR"
+      #     fi
+
+      #     echo "🚀 Processing file: $SUB_FILE for team: $TEAM_NAME"
+
+      #     # Run scripts using the discovered file path
+      #     python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
+      #     SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
+          
+      #     # Extract score and handle potential empty values
+      #     SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+' || echo "0.0")
+
+      #     echo "score=$SCORE" >> $GITHUB_OUTPUT
+      #     echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
+      #     echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
       - name: Validate and Score
         id: scoring
         env:
           HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
         run: |
           mkdir -p data/private
-          # Handle Google Drive URL extraction
+          
+          # 1. Extract ID quietly
           FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
           if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
-          wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
+
+          # 2. Use -q (quiet) to hide the URL and the redirect locations
+          # We use --show-progress to give a clean status bar without logging the URL
+          wget -q --show-progress --no-check-certificate \
+            'https://docs.google.com/uc?export=download&id='${FILE_ID} \
+            -O data/private/hidden_labels.csv
 
           # ROBUST FILE DISCOVERY:
-          # 1. Try to find the CSV that actually changed in this commit
           SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "submissions/" | grep ".csv" | head -n 1)
           
-          # 2. Fallback: Search the submissions folder for any CSV if the diff fails
           if [ -z "$SUB_FILE" ] || [ ! -f "$SUB_FILE" ]; then
             SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
           fi
 
-          # 3. Final safety check
           if [ -z "$SUB_FILE" ]; then
-            echo "❌ Error: No submission CSV found in submissions/ folder"
+            echo "❌ Error: No submission CSV found"
             exit 1
           fi
 
-          # TEAM NAME DISCOVERY:
-          # Use folder name if it exists, otherwise use GitHub username
           PARENT_DIR=$(basename $(dirname "$SUB_FILE"))
           if [ "$PARENT_DIR" = "submissions" ] || [ -z "$PARENT_DIR" ] || [ "$PARENT_DIR" = "." ]; then
              TEAM_NAME="${{ github.actor }}"
@@ -100,13 +148,12 @@ jobs:
              TEAM_NAME="$PARENT_DIR"
           fi
 
-          echo "🚀 Processing file: $SUB_FILE for team: $TEAM_NAME"
+          # 3. Avoid printing the SUB_FILE if it contains sensitive paths (optional)
+          echo "🚀 Processing submission for team: $TEAM_NAME"
 
-          # Run scripts using the discovered file path
           python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
           SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
           
-          # Extract score and handle potential empty values
           SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+' || echo "0.0")
 
           echo "score=$SCORE" >> $GITHUB_OUTPUT
