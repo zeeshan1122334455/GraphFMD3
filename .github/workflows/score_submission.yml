@@ -137,7 +137,7 @@ jobs:
           fi
 
           if [ -z "$SUB_FILE" ]; then
-            echo "❌ Error: No submission CSV found"
+            echo "Error: No submission CSV found"
             exit 1
           fi
 
@@ -149,7 +149,7 @@ jobs:
           fi
 
           # 3. Avoid printing the SUB_FILE if it contains sensitive paths (optional)
-          echo "🚀 Processing submission for team: $TEAM_NAME"
+          echo "Processing submission for team: $TEAM_NAME"
 
           python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
           SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
