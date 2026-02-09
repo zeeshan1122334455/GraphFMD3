@@ -30,32 +30,24 @@ class Runner:
         test_nodes = pd.read_csv(os.path.join(self.public, 'test_nodes.csv'))
         edgelist = pd.read_csv(os.path.join(self.public, 'edgelist.csv'))
         gt = pd.read_csv(os.path.join(self.private, 'hidden_labels.csv'))
-
-        # Combine all nodes to create a global graph mapping
         all_nodes = pd.concat([train_nodes, test_nodes]).drop_duplicates('id').reset_index(drop=True)
         mapping = {node_id: i for i, node_id in enumerate(all_nodes['id'])}
-        
-        # Features (Skip 'id' and 'time_step')
         x = torch.from_numpy(all_nodes.iloc[:, 2:].values).float()
         
-        # Edges
         edge_index = torch.tensor([
             edgelist['txId1'].map(mapping).values, 
             edgelist['txId2'].map(mapping).values
         ], dtype=torch.long)
 
-        # Labels: -1 is ignored by CrossEntropy
         y = torch.full((len(all_nodes),), -1, dtype=torch.long)
         
-        # Map training labels: 1 (Illicit) -> 1, 2 (Licit) -> 0
         train_labels['y'] = train_labels['y'].astype(int)
         train_mapped_ids = train_labels['id'].map(mapping).values
         train_mapped_vals = train_labels['y'].map({1: 1, 2: 0}).values
         y[train_mapped_ids] = torch.tensor(train_mapped_vals).long()
 
-        # Validation info (from hidden labels)
         val_idx = gt['id'].map(mapping).values
-        y_val = gt['y_true'].values # Keep as 1/2, metrics.py handles mapping
+        y_val = gt['y_true'].values 
 
         return x.to(self.device), edge_index.to(self.device), y.to(self.device), val_idx, y_val, test_nodes['id'].values, mapping
 
@@ -64,7 +56,6 @@ class Runner:
         model = GNN(x.shape[1]).to(self.device)
         optimizer = torch.optim.Adam(model.parameters(), lr=0.01, weight_decay=1e-4)
         
-        # Weight 0 (Licit) = 0.55, Weight 1 (Illicit) = 5.09
         weights = torch.tensor([0.55, 5.09]).to(self.device)
         train_mask = y != -1
 
@@ -80,10 +71,9 @@ class Runner:
                 model.eval()
                 with torch.no_grad():
                     logits = model(x, edge_index)
-                    # Pass probabilities of class 1
                     probs = F.softmax(logits, dim=1)[val_idx, 1].cpu().numpy()
                     f1 = get_f1_score(y_val, probs)
-                    print(f"Epoch {epoch:03d} | Loss: {loss.item():.4f} | Val Illicit F1: {f1:.4f}")
+                    print(f"epoch {epoch:02d} | loss: {loss.item():.4f} |  f1: {f1:.4f}")
         return model
 
 def run():
@@ -101,7 +91,7 @@ def run():
         sub = pd.DataFrame({'id': test_ids, 'y_pred': final_labels})
         
         os.makedirs("submissions", exist_ok=True)
-        sub.to_csv("submissions/alpha.csv", index=False)
+        sub.to_csv("submissions/team_alpha/alpha.csv", index=False)
 
 if __name__ == "__main__":
     run()

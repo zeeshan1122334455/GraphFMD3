@@ -9,7 +9,7 @@ def main(pred_path, label_path):
 
     merged = labels.merge(preds, on="id", how="inner")
     if len(merged) != len(labels):
-        raise ValueError("ID mismatch between predictions and labels")
+        raise ValueError("id mismatch between predictions and labels")
     score = f1_score(merged["y_true"], merged["y_pred"], average='macro')
     print(f"SCORE={score:.8f}")
 
