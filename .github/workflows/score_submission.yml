@@ -1,14 +1,202 @@
+# name: Score Submission
+
+# on:
+#   push:
+#     branches: [ main ]
+#     paths:
+#       - "submissions/**"  
+#   pull_request:
+#     branches: [ main ]
+#     paths:
+#       - "submissions/**" 
+#   workflow_dispatch:
+
+# jobs:
+#   evaluate:
+#     runs-on: ubuntu-latest
+#     permissions:
+#       contents: write
+#       pull-requests: write
+
+#     steps:
+#       - name: Checkout code
+#         uses: actions/checkout@v4
+#         with:
+#           fetch-depth: 0
+#           persist-credentials: true
+#           ref: main
+
+#       - name: Set up Python
+#         uses: actions/setup-python@v5
+#         with:
+#           python-version: "3.10"
+
+#       - name: Install dependencies
+#         run: |
+#           pip install pandas scikit-learn
+#           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+
+#       # - name: Validate and Score
+#       #   id: scoring
+#       #   env:
+#       #     HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
+#       #   run: |
+#       #     mkdir -p data/private
+#       #     FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
+#       #     if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
+#       #     wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
+
+#       #     SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "predictions.csv" | head -n 1)
+#       #     if [ -z "$SUB_FILE" ]; then
+#       #       SUB_FILE=$(find submissions -name "predictions.csv" | head -n 1)
+#       #     fi
+
+#       #     TEAM_NAME=$(basename $(dirname "$SUB_FILE"))
+#       #     if [ "$TEAM_NAME" = "submissions" ] || [ -z "$TEAM_NAME" ]; then
+#       #        TEAM_NAME="User_$(git rev-parse --short HEAD)"
+#       #     fi
+
+#       #     echo "Processing submission for team: $TEAM_NAME"
+
+#       #     python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
+#       #     SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
+#       #     SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+')
+
+#       #     echo "score=$SCORE" >> $GITHUB_OUTPUT
+#       #     echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
+#       #     echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+#       # - name: Validate and Score
+#       #   id: scoring
+#       #   env:
+#       #     HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
+#       #   run: |
+#       #     mkdir -p data/private
+#       #     # Handle Google Drive URL extraction
+#       #     FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
+#       #     if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
+#       #     wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
+
+#       #     # ROBUST FILE DISCOVERY:
+#       #     # 1. Try to find the CSV that actually changed in this commit
+#       #     SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "submissions/" | grep ".csv" | head -n 1)
+          
+#       #     # 2. Fallback: Search the submissions folder for any CSV if the diff fails
+#       #     if [ -z "$SUB_FILE" ] || [ ! -f "$SUB_FILE" ]; then
+#       #       SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
+#       #     fi
+
+#       #     # 3. Final safety check
+#       #     if [ -z "$SUB_FILE" ]; then
+#       #       echo "❌ Error: No submission CSV found in submissions/ folder"
+#       #       exit 1
+#       #     fi
+
+#       #     # TEAM NAME DISCOVERY:
+#       #     # Use folder name if it exists, otherwise use GitHub username
+#       #     PARENT_DIR=$(basename $(dirname "$SUB_FILE"))
+#       #     if [ "$PARENT_DIR" = "submissions" ] || [ -z "$PARENT_DIR" ] || [ "$PARENT_DIR" = "." ]; then
+#       #        TEAM_NAME="${{ github.actor }}"
+#       #     else
+#       #        TEAM_NAME="$PARENT_DIR"
+#       #     fi
+
+#       #     echo "🚀 Processing file: $SUB_FILE for team: $TEAM_NAME"
+
+#       #     # Run scripts using the discovered file path
+#       #     python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
+#       #     SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
+          
+#       #     # Extract score and handle potential empty values
+#       #     SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+' || echo "0.0")
+
+#       #     echo "score=$SCORE" >> $GITHUB_OUTPUT
+#       #     echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
+#       #     echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+#       - name: Validate and Score
+#         id: scoring
+#         env:
+#           HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
+#         run: |
+#           mkdir -p data/private
+          
+#           # 1. Extract ID quietly
+#           FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
+#           if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
+
+#           # 2. Use -q (quiet) to hide the URL and the redirect locations
+#           # We use --show-progress to give a clean status bar without logging the URL
+#           wget -q --show-progress --no-check-certificate \
+#             'https://docs.google.com/uc?export=download&id='${FILE_ID} \
+#             -O data/private/hidden_labels.csv
+
+#           # ROBUST FILE DISCOVERY:
+#           SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "submissions/" | grep ".csv" | head -n 1)
+          
+#           if [ -z "$SUB_FILE" ] || [ ! -f "$SUB_FILE" ]; then
+#             SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
+#           fi
+
+#           if [ -z "$SUB_FILE" ]; then
+#             echo "Error: No submission CSV found"
+#             exit 1
+#           fi
+
+#           PARENT_DIR=$(basename $(dirname "$SUB_FILE"))
+#           if [ "$PARENT_DIR" = "submissions" ] || [ -z "$PARENT_DIR" ] || [ "$PARENT_DIR" = "." ]; then
+#              TEAM_NAME="${{ github.actor }}"
+#           else
+#              TEAM_NAME="$PARENT_DIR"
+#           fi
+
+#           # 3. Avoid printing the SUB_FILE if it contains sensitive paths (optional)
+#           echo "Processing submission for team: $TEAM_NAME"
+
+#           python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
+#           SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
+          
+#           SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+' || echo "0.0")
+
+#           echo "score=$SCORE" >> $GITHUB_OUTPUT
+#           echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
+#           echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+#       - name: Update leaderboard CSV
+#         run: |
+#           SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+#           python competition/update_leaderboard.py \
+#             "${{ steps.scoring.outputs.team }}" \
+#             "v-$SHORT_SHA" \
+#             "${{ steps.scoring.outputs.score }}"
+
+#       - name: Render Leaderboard Markdown and HTML
+#         run: |
+#           python competition/render_leaderboard.py
+
+#       - name: Commit and Push Leaderboard
+#         run: |
+#           git config user.name "github-actions"
+#           git config user.email "github-actions@users.noreply.github.com"
+
+#           git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
+
+#           if ! git diff --staged --quiet; then
+#             git commit -m "Update leaderboard for ${{ steps.scoring.outputs.team }} (Score: ${{ steps.scoring.outputs.score }})"
+
+#             # Pull with ours strategy to avoid conflicts
+#             git pull origin main --rebase -X ours
+
+#             git push origin main
+#           else
+#             echo "No changes to commit"
+#           fi
+
+
 name: Score Submission
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - "submissions/**"  
   pull_request:
     branches: [ main ]
     paths:
-      - "submissions/**" 
+      - "submissions/**"
   workflow_dispatch:
 
 jobs:
@@ -19,12 +207,19 @@ jobs:
       pull-requests: write
 
     steps:
-      - name: Checkout code
+      - name: Checkout Main Branch
         uses: actions/checkout@v4
         with:
+          ref: main
           fetch-depth: 0
           persist-credentials: true
-          ref: main
+
+      - name: Fetch Submission from PR
+        run: |
+          # This fetches the files from the PR branch without merging them into main
+          git fetch origin pull/${{ github.event.pull_request.number }}/head:pr-branch
+          git checkout pr-branch -- submissions/
+          echo "✅ Temporary submission files loaded."
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -36,82 +231,6 @@ jobs:
           pip install pandas scikit-learn
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
-      # - name: Validate and Score
-      #   id: scoring
-      #   env:
-      #     HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
-      #   run: |
-      #     mkdir -p data/private
-      #     FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
-      #     if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
-      #     wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
-
-      #     SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "predictions.csv" | head -n 1)
-      #     if [ -z "$SUB_FILE" ]; then
-      #       SUB_FILE=$(find submissions -name "predictions.csv" | head -n 1)
-      #     fi
-
-      #     TEAM_NAME=$(basename $(dirname "$SUB_FILE"))
-      #     if [ "$TEAM_NAME" = "submissions" ] || [ -z "$TEAM_NAME" ]; then
-      #        TEAM_NAME="User_$(git rev-parse --short HEAD)"
-      #     fi
-
-      #     echo "Processing submission for team: $TEAM_NAME"
-
-      #     python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
-      #     SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
-      #     SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+')
-
-      #     echo "score=$SCORE" >> $GITHUB_OUTPUT
-      #     echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
-      #     echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
-      # - name: Validate and Score
-      #   id: scoring
-      #   env:
-      #     HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
-      #   run: |
-      #     mkdir -p data/private
-      #     # Handle Google Drive URL extraction
-      #     FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
-      #     if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
-      #     wget --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
-
-      #     # ROBUST FILE DISCOVERY:
-      #     # 1. Try to find the CSV that actually changed in this commit
-      #     SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "submissions/" | grep ".csv" | head -n 1)
-          
-      #     # 2. Fallback: Search the submissions folder for any CSV if the diff fails
-      #     if [ -z "$SUB_FILE" ] || [ ! -f "$SUB_FILE" ]; then
-      #       SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
-      #     fi
-
-      #     # 3. Final safety check
-      #     if [ -z "$SUB_FILE" ]; then
-      #       echo "❌ Error: No submission CSV found in submissions/ folder"
-      #       exit 1
-      #     fi
-
-      #     # TEAM NAME DISCOVERY:
-      #     # Use folder name if it exists, otherwise use GitHub username
-      #     PARENT_DIR=$(basename $(dirname "$SUB_FILE"))
-      #     if [ "$PARENT_DIR" = "submissions" ] || [ -z "$PARENT_DIR" ] || [ "$PARENT_DIR" = "." ]; then
-      #        TEAM_NAME="${{ github.actor }}"
-      #     else
-      #        TEAM_NAME="$PARENT_DIR"
-      #     fi
-
-      #     echo "🚀 Processing file: $SUB_FILE for team: $TEAM_NAME"
-
-      #     # Run scripts using the discovered file path
-      #     python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
-      #     SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
-          
-      #     # Extract score and handle potential empty values
-      #     SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+' || echo "0.0")
-
-      #     echo "score=$SCORE" >> $GITHUB_OUTPUT
-      #     echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
-      #     echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
       - name: Validate and Score
         id: scoring
         env:
@@ -119,59 +238,46 @@ jobs:
         run: |
           mkdir -p data/private
           
-          # 1. Extract ID quietly
+          # Extract Google Drive ID and download silently to hide links
           FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
           if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
-
-          # 2. Use -q (quiet) to hide the URL and the redirect locations
-          # We use --show-progress to give a clean status bar without logging the URL
-          wget -q --show-progress --no-check-certificate \
-            'https://docs.google.com/uc?export=download&id='${FILE_ID} \
-            -O data/private/hidden_labels.csv
-
-          # ROBUST FILE DISCOVERY:
-          SUB_FILE=$(git diff --name-only HEAD^ HEAD | grep "submissions/" | grep ".csv" | head -n 1)
           
-          if [ -z "$SUB_FILE" ] || [ ! -f "$SUB_FILE" ]; then
-            SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
-          fi
+          wget -q --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
 
+          # Locate the competitor's CSV file
+          SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
+          
           if [ -z "$SUB_FILE" ]; then
-            echo "Error: No submission CSV found"
+            echo "❌ Error: No submission CSV found"
             exit 1
           fi
 
-          PARENT_DIR=$(basename $(dirname "$SUB_FILE"))
-          if [ "$PARENT_DIR" = "submissions" ] || [ -z "$PARENT_DIR" ] || [ "$PARENT_DIR" = "." ]; then
-             TEAM_NAME="${{ github.actor }}"
-          else
-             TEAM_NAME="$PARENT_DIR"
-          fi
+          # Use GitHub username as Team Name for professional tracking
+          TEAM_NAME="${{ github.actor }}"
+          echo "Processing submission for: $TEAM_NAME"
 
-          # 3. Avoid printing the SUB_FILE if it contains sensitive paths (optional)
-          echo "Processing submission for team: $TEAM_NAME"
-
+          # Scoring execution
           python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
           SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
-          
           SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+' || echo "0.0")
 
           echo "score=$SCORE" >> $GITHUB_OUTPUT
           echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
-          echo "timestamp=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
-      - name: Update leaderboard CSV
+
+      - name: Update Leaderboard
         run: |
-          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          SHORT_SHA=$(echo "${{ github.event.pull_request.head.sha }}" | cut -c1-7)
+          
+          # Update the CSV using the clean column order we established
           python competition/update_leaderboard.py \
             "${{ steps.scoring.outputs.team }}" \
             "v-$SHORT_SHA" \
             "${{ steps.scoring.outputs.score }}"
 
-      - name: Render Leaderboard Markdown and HTML
-        run: |
+          # Regenerate Markdown and HTML files
           python competition/render_leaderboard.py
 
-      - name: Commit and Push Leaderboard
+      - name: Commit and Push to Main
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
@@ -179,12 +285,16 @@ jobs:
           git add leaderboard/leaderboard.csv leaderboard/leaderboard.md docs/index.html
 
           if ! git diff --staged --quiet; then
-            git commit -m "Update leaderboard for ${{ steps.scoring.outputs.team }} (Score: ${{ steps.scoring.outputs.score }})"
-
-            # Pull with ours strategy to avoid conflicts
-            git pull origin main --rebase -X ours
-
+            git commit -m "Leaderboard update: ${{ steps.scoring.outputs.team }} (Score: ${{ steps.scoring.outputs.score }})"
             git push origin main
           else
-            echo "No changes to commit"
+            echo "No changes to leaderboard."
           fi
+
+      - name: Close Pull Request
+        if: always()
+        run: |
+          gh pr close ${{ github.event.pull_request.number }} \
+            --comment "✅ Submission processed! Your score of ${{ steps.scoring.outputs.score }} has been added to the leaderboard. This PR is being closed to keep your submission file private."
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
