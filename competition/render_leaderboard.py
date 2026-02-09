@@ -57,8 +57,7 @@ from datetime import datetime
 ROOT = Path(__file__).resolve().parents[1]
 CSV_PATH = ROOT / "leaderboard" / "leaderboard.csv"
 MD_PATH = ROOT / "leaderboard" / "leaderboard.md"
-HTML_PATH = ROOT / "docs" / "index.html" # Changed to index.html for GH Pages
-
+HTML_PATH = ROOT / "docs" / "index.html"
 def read_rows():
     if not CSV_PATH.exists():
         return []
@@ -80,13 +79,10 @@ def main():
 
     rows.sort(key=lambda r: (score_key(r), ts_key(r)), reverse=True)
 
-    # --- Generate Markdown ---
     md_lines = ["# Leaderboard\n", "| Rank | Team | Model | Score | Date (UTC) | Notes |\n", "|---:|---|---|---:|---|---|\n"]
     for i, r in enumerate(rows, start=1):
         md_lines.append(f"| {i} | {r['team']} | `{r['model']}` | {r['score']} | {r['timestamp_utc']} | {r['notes']} |\n")
     MD_PATH.write_text("".join(md_lines), encoding="utf-8")
-
-    # --- Generate HTML (for GitHub Pages) ---
     HTML_PATH.parent.mkdir(exist_ok=True)
     
     html_content = f"""
