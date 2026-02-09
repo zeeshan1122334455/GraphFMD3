@@ -94,20 +94,14 @@ def run():
     model.eval()
     with torch.no_grad():
         logits = model(x, edge_index)
-        # 1. Get probability of class 1 (Illicit)
         probs = F.softmax(logits, dim=1)[:, 1].cpu().numpy()
-        
-        # 2. Extract probs for the specific test IDs
         test_probs = np.array([probs[mapping[tid]] for tid in test_ids])
-        
-        # 3. Convert probabilities to binary predictions (0 or 1)
-        # If prob > 0.5, it's Illicit (1), otherwise Licit (0)
         preds_binary = (test_probs > 0.5).astype(int)
         final_labels = np.where(preds_binary == 1, 1, 2)
         sub = pd.DataFrame({'id': test_ids, 'y_pred': final_labels})
         
         os.makedirs("submissions", exist_ok=True)
-        sub.to_csv("submissions/prediction.csv", index=False)
+        sub.to_csv("submissions/alpha.csv", index=False)
 
 if __name__ == "__main__":
     run()
