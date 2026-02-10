@@ -1,2 +1,2 @@
-team,model,score,timestamp_utc,notes
+team,run_id,macro_f1,submitted_at,author_type,model,notes
 
