@@ -1,0 +1,7 @@
+{
+  "team": "Test-Team-Alpha",
+  "run_id": "run-001",
+  "author_type": "human",
+  "model": "RandomForest-Baseline",
+  "notes": "This is a test submission to verify the GitHub Actions leaderboard workflow."
+}
