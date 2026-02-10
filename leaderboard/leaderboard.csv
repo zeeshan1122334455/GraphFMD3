@@ -1,3 +1,4 @@
 team,run_id,macro_f1,submitted_at,author_type,model,notes
 
 TestTeam,run-01,0.71180389,2026-02-10 06:49:41 UTC,human,GCN-Baseline,Testing the new metadata parser
+TestTeam,run-02,0.71180389,2026-02-10 07:00:08 UTC,hybrid,GraphSAGE-Experimental,Testing a second run to check sorting
