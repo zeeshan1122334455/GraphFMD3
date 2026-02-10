@@ -1,0 +1,7 @@
+{
+  "team": "your_team_name",
+  "run_id": "unique_run_name_v1",
+  "author_type": "human",
+  "model": "Model Name (e.g., GCN)",
+  "notes": "Short description of your approach"
+}
