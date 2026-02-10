@@ -66,9 +66,9 @@ y_pred: The predicted class label:
 
 
 ## Difficulty level:
-Temporal Shifiting: Time-based split (Train: 1–34, Test: 35+)
-Artificial Class Imbalance: Preserving 100% of illicit nodes while sampling only 50% of licit nodes.
-High Sparsity: Removed 50% of licit nodes and 100% unknowns to make the make the graph structure significantly more sparse.
+- Temporal Shifiting: Time-based split (Train: 1–34, Test: 35+)
+- Artificial Class Imbalance: Preserving 100% of illicit nodes while sampling only 50% of licit nodes.
+- High Sparsity: Removed 50% of licit nodes and 100% unknowns to make the make the graph structure significantly more sparse.
 
 
 
