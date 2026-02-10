@@ -12,7 +12,6 @@ def main(pred_path, test_nodes_path):
         sys.exit(1)
         
     if set(preds['id']) != set(test_nodes['id']):
-        print("Error: IDs in prediction do not match test_nodes.csv")
         sys.exit(1)
     
     print("Validation Successful")
