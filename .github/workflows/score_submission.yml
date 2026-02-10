@@ -332,34 +332,83 @@ jobs:
           pip install pandas scikit-learn
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
 
+      # - name: Validate and Score
+      #   id: scoring
+      #   env:
+      #     HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
+      #   run: |
+      #     mkdir -p data/private
+      #     FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
+      #     if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
+      #     wget -q --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
+
+      #     SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
+      #     if [ -z "$SUB_FILE" ]; then exit 1; fi
+
+      #     TEAM_NAME="${{ github.actor }}"
+      #     python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
+      #     SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
+      #     SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+' || echo "0.0")
+
+      #     echo "score=$SCORE" >> $GITHUB_OUTPUT
+      #     echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
       - name: Validate and Score
         id: scoring
         env:
           HIDDEN_CSV_URL: ${{ secrets.HIDDEN_CSV }}
         run: |
           mkdir -p data/private
+          # Download hidden labels (same as before)
           FILE_ID=$(echo $HIDDEN_CSV_URL | sed -n 's/.*d\/\([^\/]*\).*/\1/p' | sed 's/\/view?usp=sharing//')
           if [ -z "$FILE_ID" ]; then FILE_ID=$HIDDEN_CSV_URL; fi
           wget -q --no-check-certificate 'https://docs.google.com/uc?export=download&id='${FILE_ID} -O data/private/hidden_labels.csv
 
-          SUB_FILE=$(find submissions -name "*.csv" | head -n 1)
-          if [ -z "$SUB_FILE" ]; then exit 1; fi
+          # Locate files based on the new folder structure
+          SUB_FILE=$(find submissions/inbox -name "predictions.csv" | head -n 1)
+          META_FILE=$(find submissions/inbox -name "metadata.json" | head -n 1)
 
-          TEAM_NAME="${{ github.actor }}"
+          if [ -z "$SUB_FILE" ] || [ -z "$META_FILE" ]; then
+            echo "❌ Error: Missing predictions.csv or metadata.json in submissions/inbox/<team>/<run_id>/"
+            exit 1
+          fi
+
+          # Extract info from metadata.json using python (safe way)
+          TEAM=$(python3 -c "import json; print(json.load(open('$META_FILE'))['team'])")
+          RUN_ID=$(python3 -c "import json; print(json.load(open('$META_FILE'))['run_id'])")
+          AUTHOR=$(python3 -c "import json; print(json.load(open('$META_FILE'))['author_type'])")
+          MODEL=$(python3 -c "import json; print(json.load(open('$META_FILE'))['model'])")
+          NOTES=$(python3 -c "import json; print(json.load(open('$META_FILE'))['notes'])")
+
+          # Scoring execution
           python competition/validate_submission.py "$SUB_FILE" data/public/test_nodes.csv
           SCORE_OUT=$(python competition/evaluate.py "$SUB_FILE" data/private/hidden_labels.csv)
           SCORE=$(echo $SCORE_OUT | grep -oP 'SCORE=\K[0-9.]+' || echo "0.0")
 
+          # Pass all metadata to outputs
           echo "score=$SCORE" >> $GITHUB_OUTPUT
-          echo "team=$TEAM_NAME" >> $GITHUB_OUTPUT
+          echo "team=$TEAM" >> $GITHUB_OUTPUT
+          echo "run_id=$RUN_ID" >> $GITHUB_OUTPUT
+          echo "author=$AUTHOR" >> $GITHUB_OUTPUT
+          echo "model=$MODEL" >> $GITHUB_OUTPUT
+          echo "notes=$NOTES" >> $GITHUB_OUTPUT
 
+      # - name: Update Leaderboard
+      #   run: |
+      #     SHORT_SHA=$(echo "${{ github.event.pull_request.head.sha }}" | cut -c1-7)
+      #     python competition/update_leaderboard.py \
+      #       "${{ steps.scoring.outputs.team }}" \
+      #       "v-$SHORT_SHA" \
+      #       "${{ steps.scoring.outputs.score }}"
+      #     python competition/render_leaderboard.py
       - name: Update Leaderboard
         run: |
-          SHORT_SHA=$(echo "${{ github.event.pull_request.head.sha }}" | cut -c1-7)
           python competition/update_leaderboard.py \
             "${{ steps.scoring.outputs.team }}" \
-            "v-$SHORT_SHA" \
-            "${{ steps.scoring.outputs.score }}"
+            "${{ steps.scoring.outputs.run_id }}" \
+            "${{ steps.scoring.outputs.score }}" \
+            "${{ steps.scoring.outputs.author }}" \
+            "${{ steps.scoring.outputs.model }}" \
+            "${{ steps.scoring.outputs.notes }}"
           python competition/render_leaderboard.py
 
       - name: Commit and Push (Strict Secrecy)
