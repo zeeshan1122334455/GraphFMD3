@@ -1,7 +1,0 @@
-{
-  "team": "team_name",
-  "run_id": "unique_run_id",
-  "author_type": "human",
-  "model": "Model Name",
-  "notes": "Brief description"
-}

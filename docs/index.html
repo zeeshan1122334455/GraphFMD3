@@ -10,17 +10,26 @@
             th { background-color: #4CAF50; color: white; }
             tr:hover { background-color: #f5f5f5; }
             h1 { color: #333; }
+            .timestamp { color: #666; font-size: 0.9em; }
         </style>
     </head>
     <body>
         <h1>GraphFMD2 Competition Leaderboard</h1>
-        <p>Last updated: 2026-02-09 18:49:28 UTC</p>
+        <p class="timestamp">Last updated: 2026-02-10 06:49:41 UTC</p>
         <table>
             <thead>
-                <tr><th>Rank</th><th>Team</th><th>Model</th><th>Score</th><th>Timestamp</th></tr>
+                <tr>
+                    <th>Rank</th>
+                    <th>Team</th>
+                    <th>Run ID</th>
+                    <th>Score (Macro F1)</th>
+                    <th>Author</th>
+                    <th>Model</th>
+                    <th>Submitted At</th>
+                </tr>
             </thead>
             <tbody>
-                <tr><td>1</td><td>team_alpha</td><td>v-cc4c760</td><td>0.71205090</td><td>2026-02-09T18:11:25Z</td></tr><tr><td>2</td><td>team_alpha</td><td>v-b2b4345</td><td>0.71192737</td><td>2026-02-09T18:49:28Z</td></tr><tr><td>3</td><td>team_gemini</td><td>v-7a237b1</td><td>0.71180389</td><td>2026-02-09T18:17:04Z</td></tr>
+                <tr><td>1</td><td>TestTeam</td><td>run-01</td><td><strong>0.71180389</strong></td><td>human</td><td>GCN-Baseline</td><td>2026-02-10 06:49:41 UTC</td></tr>
             </tbody>
         </table>
     </body>
