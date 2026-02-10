@@ -36,6 +36,25 @@ jobs:
         run: |
           pip install pandas scikit-learn
           if [ -f requirements.txt ]; then pip install -r requirements.txt; fi
+      - name: Enforce One Submission Per Participant
+        run: |
+          USER_NAME="${{ github.actor }}"
+          # Convert to lowercase to prevent "User1" vs "user1" bypass
+          USER_LOWER=$(echo "$USER_NAME" | tr '[:upper:]' '[:lower:]')
+          
+          if [ -f "leaderboard/leaderboard.csv" ]; then
+            # Search the first column (team) for the github username
+            # We assume for robustness that 'team' usually equals github handle
+            # or we check the whole file for the handle
+            if grep -iq "$USER_LOWER" leaderboard/leaderboard.csv; then
+              echo "errr: participant $USER_NAME has already submitted."
+              gh pr close ${{ github.event.pull_request.number }} \
+                --comment "error: you have already submitted. Only one submission is allowed per participant."
+              exit 1
+            fi
+          fi
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Validate and Score
         id: scoring
         env:
@@ -70,7 +89,7 @@ jobs:
       - name: Update Leaderboard
         run: |
           python competition/update_leaderboard.py \
-            "${{ steps.scoring.outputs.team }}" \
+           "${{ github.actor }}" \
             "${{ steps.scoring.outputs.run_id }}" \
             "${{ steps.scoring.outputs.score }}" \
             "${{ steps.scoring.outputs.author }}" \
@@ -90,7 +109,7 @@ jobs:
           git reset HEAD submissions/*.csv || true
 
           if ! git diff --staged --quiet; then
-            git commit -m "Leaderboard update for ${{ steps.scoring.outputs.team }}"
+            git commit -m "Leaderboard update for ${{ github.actor }}"
             git push origin main
           else
             echo "No changes to leaderboard."
