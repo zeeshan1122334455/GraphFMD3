@@ -106,14 +106,14 @@ def main():
     ]
     for i, r in enumerate(rows, start=1):
         md_lines.append(
-            f"| {i} | {r['team']} | {r['run_id']} | **{r['macro_f1']}** | {r['author_type']} | `{r['model']}` | {r['submitted_at']} |\n"
+            f"| {i} | {r.get('team', 'N/A')} | {r.get('run_id', 'N/A')} | "
+            f"**{r.get('macro_f1', '0.0')}** | {r.get('author_type', 'N/A')} | "
+            f"`{r.get('model', 'N/A')}` | {r.get('submitted_at', 'N/A')} |\n"
         )
     MD_PATH.write_text("".join(md_lines), encoding="utf-8")
 
-    # 2. Update HTML Output
     HTML_PATH.parent.mkdir(exist_ok=True)
     
-    # Generate table rows for HTML
     table_rows = []
     for i, r in enumerate(rows):
         row_html = (
